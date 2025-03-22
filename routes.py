@@ -28,11 +28,21 @@ def index():
     ap = request.args.get('ap')
     client_ip = request.remote_addr
     
+    # Check if we're in mock testing mode
+    mock_testing = bool(app.config.get('DEFAULT_CLIENT_MAC'))
+    
     if not mac:
         # Try to get MAC from session
         mac = session.get('client_mac')
-        if not mac:
-            # If no MAC address is provided, show an error
+        
+        # If in mock testing mode and no MAC provided, use default test client
+        if not mac and mock_testing:
+            mac = app.config.get('DEFAULT_CLIENT_MAC')
+            client_ip = app.config.get('DEFAULT_CLIENT_IP')
+            ap = app.config.get('DEFAULT_AP_MAC')
+            logger.info(f"Using test client: MAC={mac}, IP={client_ip}")
+        elif not mac:
+            # If no MAC address is provided and not in testing mode, show an error
             return render_template('index.html', 
                                  error="Unable to identify your device. Please reconnect to the WiFi network.",
                                  app_name=APP_NAME,
