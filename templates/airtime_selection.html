@@ -1,0 +1,77 @@
+{% extends 'layout.html' %}
+
+{% block title %}Select Airtime - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header text-center">
+                <h4 class="mb-0">Select Your Airtime Package</h4>
+            </div>
+            <div class="card-body">
+                <p class="text-center mb-4">Choose the amount of airtime you would like to purchase:</p>
+                
+                <div class="row row-cols-1 row-cols-md-2 g-4 mb-4">
+                    {% for option in options %}
+                    <div class="col">
+                        <div class="card h-100 airtime-option" data-option-id="{{ option.id }}">
+                            <div class="card-body text-center">
+                                <h5 class="card-title">{{ option.name }}</h5>
+                                <div class="mb-2">
+                                    <span class="duration-badge">
+                                        <i class="bi bi-stopwatch me-1"></i>
+                                        {% if option.duration < 60 %}
+                                            {{ option.duration }} minutes
+                                        {% elif option.duration < 1440 %}
+                                            {{ option.duration // 60 }} hours
+                                        {% elif option.duration < 10080 %}
+                                            {{ option.duration // 1440 }} day{% if option.duration // 1440 > 1 %}s{% endif %}
+                                        {% else %}
+                                            {{ option.duration // 10080 }} week{% if option.duration // 10080 > 1 %}s{% endif %}
+                                        {% endif %}
+                                    </span>
+                                </div>
+                                <div class="price-display mb-3">
+                                    <span class="currency">₱</span>{{ "%.2f"|format(option.price) }}
+                                </div>
+                                <button class="btn btn-sm btn-outline-primary select-option">
+                                    <i class="bi bi-check-circle me-1"></i>
+                                    Select
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="terms-checkbox">
+                    <label class="form-check-label" for="terms-checkbox">
+                        I agree to the <a href="{{ url_for('terms') }}" target="_blank">Terms of Service</a>
+                    </label>
+                </div>
+                
+                <div class="d-grid gap-2">
+                    <a id="continue-btn" href="#" class="btn btn-primary" disabled>
+                        <i class="bi bi-arrow-right me-2"></i>
+                        Continue to Payment
+                    </a>
+                </div>
+            </div>
+            <div class="card-footer">
+                <div class="row align-items-center">
+                    <div class="col-auto">
+                        <i class="bi bi-shield-lock fs-4"></i>
+                    </div>
+                    <div class="col">
+                        <small class="text-muted">
+                            Secure payment processing. Your payment information is protected.
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

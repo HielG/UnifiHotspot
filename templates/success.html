@@ -1,0 +1,85 @@
+{% extends 'layout.html' %}
+
+{% block title %}Payment Successful - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-header text-center">
+                <h4 class="mb-0 text-success">Payment Successful!</h4>
+            </div>
+            <div class="card-body text-center">
+                <div class="success-checkmark">
+                    <i class="bi bi-check-circle-fill"></i>
+                </div>
+                
+                <h5 class="mb-4">You're now connected to the internet</h5>
+                
+                <div class="alert alert-success mb-4">
+                    <p class="mb-0">Your device has been automatically authorized. You can now browse the internet without any restrictions for the duration of your airtime package.</p>
+                </div>
+                
+                <div class="mb-4">
+                    <h6>Your Purchase Details:</h6>
+                    <div class="row justify-content-center">
+                        <div class="col-md-8">
+                            <table class="table table-sm">
+                                <tr>
+                                    <th>Package:</th>
+                                    <td>{{ option.name }}</td>
+                                </tr>
+                                <tr>
+                                    <th>Duration:</th>
+                                    <td>
+                                        {% if option.duration < 60 %}
+                                            {{ option.duration }} minutes
+                                        {% elif option.duration < 1440 %}
+                                            {{ option.duration // 60 }} hours
+                                        {% elif option.duration < 10080 %}
+                                            {{ option.duration // 1440 }} day{% if option.duration // 1440 > 1 %}s{% endif %}
+                                        {% else %}
+                                            {{ option.duration // 10080 }} week{% if option.duration // 10080 > 1 %}s{% endif %}
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th>Amount Paid:</th>
+                                    <td>₱{{ "%.2f"|format(transaction.amount) }}</td>
+                                </tr>
+                                <tr>
+                                    <th>Reference:</th>
+                                    <td><small>{{ transaction.reference_id }}</small></td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                
+                {% if voucher %}
+                <div class="mb-4">
+                    <p class="mb-1">Your voucher code (click to copy):</p>
+                    <div class="voucher-code" id="voucher-code">{{ voucher.code }}</div>
+                    <div id="copy-feedback" style="opacity: 0; transition: opacity 0.2s ease-in-out;">
+                        <small class="text-success">Copied to clipboard!</small>
+                    </div>
+                    <small class="text-muted d-block mt-2">
+                        Your voucher will expire on {{ voucher.expires_at.strftime('%Y-%m-%d %H:%M') }}
+                    </small>
+                </div>
+                {% endif %}
+                
+                <div class="d-grid gap-2">
+                    <a href="https://www.google.com" class="btn btn-primary" target="_blank">
+                        <i class="bi bi-globe me-2"></i>
+                        Start Browsing
+                    </a>
+                </div>
+            </div>
+            <div class="card-footer text-center">
+                <small class="text-muted">Thank you for using {{ app_name }}</small>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

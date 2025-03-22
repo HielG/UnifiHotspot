@@ -1,0 +1,52 @@
+{% extends 'layout.html' %}
+
+{% block title %}WiFi Hotspot Portal - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-header text-center">
+                <h4 class="card-title mb-0">Welcome to {{ app_name }}</h4>
+            </div>
+            <div class="card-body">
+                {% if error %}
+                <div class="alert alert-danger" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                    {{ error }}
+                </div>
+                {% elif already_authorized %}
+                <div class="alert alert-success" role="alert">
+                    <i class="bi bi-check-circle-fill me-2"></i>
+                    Your device is already connected to the internet.
+                </div>
+                <div class="text-center mb-4">
+                    <i class="bi bi-wifi fs-1 text-success"></i>
+                </div>
+                <p class="text-center">You can now browse the internet freely until your session expires.</p>
+                <div class="d-grid gap-2">
+                    <a href="https://www.google.com" class="btn btn-primary" target="_blank">
+                        <i class="bi bi-globe me-2"></i>
+                        Start Browsing
+                    </a>
+                </div>
+                {% else %}
+                <div class="text-center mb-4">
+                    <i class="bi bi-wifi fs-1"></i>
+                </div>
+                <p class="text-center">To access the internet, please select an airtime package and complete the payment.</p>
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('airtime_selection') }}" class="btn btn-primary">
+                        <i class="bi bi-stopwatch me-2"></i>
+                        Select Airtime
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+            <div class="card-footer text-center">
+                <small class="text-muted">Powered by {{ company_name }}</small>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

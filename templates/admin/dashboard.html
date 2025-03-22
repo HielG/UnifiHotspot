@@ -1,0 +1,216 @@
+{% extends 'layout.html' %}
+
+{% block title %}Admin Dashboard - {{ app_name }}{% endblock %}
+
+{% block navbar_content %}
+<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarAdmin" aria-controls="navbarAdmin" aria-expanded="false" aria-label="Toggle navigation">
+    <span class="navbar-toggler-icon"></span>
+</button>
+
+<div class="collapse navbar-collapse" id="navbarAdmin">
+    <ul class="navbar-nav ms-auto">
+        <li class="nav-item">
+            <a class="nav-link active" href="{{ url_for('admin_dashboard') }}">
+                <i class="bi bi-speedometer2 me-1"></i> Dashboard
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('admin_transactions') }}">
+                <i class="bi bi-receipt me-1"></i> Transactions
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('admin_airtime') }}">
+                <i class="bi bi-stopwatch me-1"></i> Airtime Options
+            </a>
+        </li>
+        <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-person-circle me-1"></i> {{ current_user.username }}
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="navbarDropdown">
+                <li><a class="dropdown-item" href="{{ url_for('admin_profile') }}">
+                    <i class="bi bi-gear me-1"></i> Profile
+                </a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="{{ url_for('admin_logout') }}">
+                    <i class="bi bi-box-arrow-right me-1"></i> Logout
+                </a></li>
+            </ul>
+        </li>
+    </ul>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h2 class="mb-4">Dashboard</h2>
+        
+        <div class="row row-cols-1 row-cols-md-3 row-cols-xl-5 g-4 mb-5">
+            <div class="col">
+                <div class="card stat-card total h-100">
+                    <div class="card-body">
+                        <div class="stat-label">Total Transactions</div>
+                        <div class="stat-value">{{ total_transactions }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card stat-card completed h-100">
+                    <div class="card-body">
+                        <div class="stat-label">Completed</div>
+                        <div class="stat-value">{{ completed_transactions }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card stat-card pending h-100">
+                    <div class="card-body">
+                        <div class="stat-label">Pending</div>
+                        <div class="stat-value">{{ pending_transactions }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card stat-card failed h-100">
+                    <div class="card-body">
+                        <div class="stat-label">Failed</div>
+                        <div class="stat-value">{{ failed_transactions }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col">
+                <div class="card stat-card revenue h-100">
+                    <div class="card-body">
+                        <div class="stat-label">Total Revenue</div>
+                        <div class="stat-value">₱{{ "%.2f"|format(revenue) }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="card mb-4">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Recent Transactions</h5>
+                        <a href="{{ url_for('admin_transactions') }}" class="btn btn-sm btn-outline-primary">
+                            View All
+                        </a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Reference</th>
+                                    <th>Package</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th>Date</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for transaction in recent_transactions %}
+                                <tr>
+                                    <td>
+                                        <small class="text-truncate d-inline-block" style="max-width: 120px;">
+                                            {{ transaction.reference_id }}
+                                        </small>
+                                    </td>
+                                    <td>{{ transaction.airtime_option.name }}</td>
+                                    <td>₱{{ "%.2f"|format(transaction.amount) }}</td>
+                                    <td>
+                                        <span class="status-badge {{ transaction.status }}">
+                                            {{ transaction.status }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <small>{{ transaction.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                                    </td>
+                                    <td>
+                                        <a href="{{ url_for('admin_transaction_detail', transaction_id=transaction.id) }}" class="btn btn-sm btn-outline-secondary">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                                
+                                {% if not recent_transactions %}
+                                <tr>
+                                    <td colspan="6" class="text-center">No transactions found</td>
+                                </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-4">
+                <div class="card mb-4">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Active Airtime Options</h5>
+                        <a href="{{ url_for('admin_airtime') }}" class="btn btn-sm btn-outline-primary">
+                            Manage
+                        </a>
+                    </div>
+                    <div class="list-group list-group-flush">
+                        {% for option in airtime_options %}
+                        <div class="list-group-item">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-0">{{ option.name }}</h6>
+                                    <small class="text-muted">
+                                        {% if option.duration < 60 %}
+                                            {{ option.duration }} minutes
+                                        {% elif option.duration < 1440 %}
+                                            {{ option.duration // 60 }} hours
+                                        {% elif option.duration < 10080 %}
+                                            {{ option.duration // 1440 }} day{% if option.duration // 1440 > 1 %}s{% endif %}
+                                        {% else %}
+                                            {{ option.duration // 10080 }} week{% if option.duration // 10080 > 1 %}s{% endif %}
+                                        {% endif %}
+                                    </small>
+                                </div>
+                                <div class="text-end">
+                                    <span class="fw-bold">₱{{ "%.2f"|format(option.price) }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        
+                        {% if not airtime_options %}
+                        <div class="list-group-item text-center">
+                            No active airtime options found
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">Quick Actions</h5>
+                    </div>
+                    <div class="list-group list-group-flush">
+                        <a href="{{ url_for('admin_transactions') }}" class="list-group-item list-group-item-action">
+                            <i class="bi bi-search me-2"></i> Search Transactions
+                        </a>
+                        <a href="{{ url_for('admin_airtime') }}" class="list-group-item list-group-item-action">
+                            <i class="bi bi-plus-circle me-2"></i> Add Airtime Option
+                        </a>
+                        <a href="{{ url_for('admin_profile') }}" class="list-group-item list-group-item-action">
+                            <i class="bi bi-shield-lock me-2"></i> Change Password
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}
