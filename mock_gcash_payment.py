@@ -1,373 +1,321 @@
 import json
-import uuid
-import logging
+import os
 import time
+import uuid
+import hmac
+import hashlib
+import requests
 from datetime import datetime
-from flask import Flask, request, jsonify, render_template_string, redirect
+from urllib.parse import urljoin
 
-# Set up logging
-logging.basicConfig(level=logging.DEBUG)
-logger = logging.getLogger(__name__)
+from flask import Flask, jsonify, request, render_template, redirect, url_for
 
-# Mock GCash Payment API
-mock_gcash_app = Flask(__name__)
-mock_gcash_app.secret_key = "mock_gcash_secret_key"
+app = Flask(__name__)
+app.secret_key = "mock_gcash_secret_key"
 
-# In-memory storage for mock data
-payments = {}  # payment_id -> payment info
+# Mock database of payments
+payments = {}
 
-# Mock API credentials
-MOCK_API_KEY = "mock_api_key"
-MOCK_SECRET_KEY = "mock_secret_key"
-MOCK_WEBHOOK_SECRET = "mock_webhook_secret"
-MOCK_MERCHANT_ID = "mock_merchant_id"
-
-@mock_gcash_app.route('/payments/create', methods=['POST'])
+@app.route('/api/payments', methods=['POST'])
 def create_payment():
     """Mock create payment endpoint"""
-    # Verify API key
-    api_key = request.headers.get('X-API-KEY')
-    if api_key != MOCK_API_KEY:
-        return jsonify({'error': 'Invalid API key'}), 401
-    
-    # Get request data
     data = request.json
     
-    # Validate required fields
-    required_fields = ['amount', 'currency', 'merchantId', 'referenceId', 'description']
+    # Validate request
+    if not data:
+        return jsonify({
+            'success': False,
+            'error': 'Invalid request payload'
+        }), 400
+    
+    # Check required fields
+    required_fields = ['amount', 'reference_id', 'description']
     for field in required_fields:
         if field not in data:
-            return jsonify({'error': f'Missing required field: {field}'}), 400
+            return jsonify({
+                'success': False,
+                'error': f'Missing required field: {field}'
+            }), 400
     
     # Generate payment ID
-    payment_id = f"PAYMENT-{uuid.uuid4().hex}"
+    payment_id = str(uuid.uuid4())
     
-    # Create payment record
+    # Create payment object
     payment = {
-        'paymentId': payment_id,
-        'referenceId': data['referenceId'],
+        'id': payment_id,
+        'reference_id': data['reference_id'],
         'amount': data['amount'],
-        'currency': data['currency'],
         'description': data['description'],
+        'customer_info': data.get('customer_info', {}),
         'status': 'PENDING',
-        'createdAt': int(time.time()),
-        'customerId': data.get('customerId', ''),
-        'customerName': data.get('customerName', ''),
-        'customerEmail': data.get('customerEmail', ''),
-        'customerPhone': data.get('customerPhone', '')
+        'created_at': int(time.time()),
+        'updated_at': int(time.time()),
+        'callback_url': data.get('callback_url', None)
     }
     
-    # Store payment in in-memory database
+    # Store in database
     payments[payment_id] = payment
     
     # Generate checkout URL
-    checkout_url = f"/checkout/{payment_id}"
+    checkout_url = url_for('checkout_page', payment_id=payment_id, _external=True)
     
-    # Return response
     return jsonify({
-        'paymentId': payment_id,
-        'referenceId': data['referenceId'],
-        'checkoutUrl': checkout_url,
-        'status': 'PENDING',
-        'createdAt': payment['createdAt']
+        'success': True,
+        'payment_id': payment_id,
+        'reference_id': data['reference_id'],
+        'checkout_url': checkout_url,
+        'status': 'PENDING'
     })
 
-@mock_gcash_app.route('/payments/<payment_id>/status', methods=['GET'])
+@app.route('/api/payments/<payment_id>', methods=['GET'])
 def check_payment_status(payment_id):
     """Mock check payment status endpoint"""
-    # Verify API key
-    api_key = request.headers.get('X-API-KEY')
-    if api_key != MOCK_API_KEY:
-        return jsonify({'error': 'Invalid API key'}), 401
-    
-    # Check if payment exists
     if payment_id not in payments:
-        return jsonify({'error': 'Payment not found'}), 404
+        return jsonify({
+            'success': False,
+            'error': 'Payment not found'
+        }), 404
     
     payment = payments[payment_id]
     
-    # Return payment status
     return jsonify({
-        'paymentId': payment_id,
-        'referenceId': payment['referenceId'],
-        'amount': payment['amount'],
-        'currency': payment['currency'],
+        'success': True,
+        'payment_id': payment_id,
+        'reference_id': payment['reference_id'],
         'status': payment['status'],
-        'createdAt': payment['createdAt'],
-        'paidAt': payment.get('paidAt')
+        'amount': payment['amount'],
+        'created_at': payment['created_at'],
+        'updated_at': payment['updated_at']
     })
 
-@mock_gcash_app.route('/checkout/<payment_id>', methods=['GET'])
+@app.route('/checkout/<payment_id>', methods=['GET', 'POST'])
 def checkout_page(payment_id):
     """Mock checkout page"""
-    # Check if payment exists
     if payment_id not in payments:
         return "Payment not found", 404
     
     payment = payments[payment_id]
     
-    # Generate HTML for checkout page
-    return render_template_string("""
+    if request.method == 'POST':
+        # Process the payment
+        action = request.form.get('action')
+        
+        if action == 'pay':
+            # Update payment status to PAID
+            payments[payment_id]['status'] = 'PAID'
+            payments[payment_id]['updated_at'] = int(time.time())
+            
+            # Send webhook if callback URL is provided
+            if payment['callback_url']:
+                send_webhook(payment_id)
+            
+            return redirect(url_for('checkout_page', payment_id=payment_id, status='success'))
+            
+        elif action == 'cancel':
+            # Update payment status to FAILED
+            payments[payment_id]['status'] = 'FAILED'
+            payments[payment_id]['updated_at'] = int(time.time())
+            
+            # Send webhook if callback URL is provided
+            if payment['callback_url']:
+                send_webhook(payment_id)
+                
+            return redirect(url_for('checkout_page', payment_id=payment_id, status='cancelled'))
+    
+    # Check if status is in query params
+    status = request.args.get('status')
+    
+    # HTML for the checkout page
+    html = f"""
     <!DOCTYPE html>
     <html>
     <head>
-        <title>Mock GCash Checkout</title>
+        <title>Mock GCash Payment</title>
+        <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
-            body {
-                font-family: Arial, sans-serif;
-                margin: 0;
-                padding: 20px;
-                background-color: #f5f5f5;
-            }
-            .container {
-                max-width: 500px;
-                margin: 0 auto;
-                background: white;
-                border-radius: 10px;
-                box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-                padding: 20px;
-            }
-            .header {
-                text-align: center;
-                margin-bottom: 20px;
-            }
-            .header img {
-                height: 60px;
-            }
-            .payment-details {
-                margin-bottom: 20px;
-                padding: 15px;
-                background: #f9f9f9;
-                border-radius: 5px;
-            }
-            .payment-details div {
-                margin-bottom: 10px;
-            }
-            .label {
-                font-weight: bold;
-                color: #666;
-            }
-            .value {
-                float: right;
-            }
-            .amount {
-                font-size: 24px;
-                font-weight: bold;
-                color: #0066cc;
-            }
-            .buttons {
-                display: flex;
-                flex-direction: column;
-                gap: 10px;
-            }
-            button {
-                padding: 12px;
-                border: none;
-                border-radius: 5px;
-                font-weight: bold;
-                cursor: pointer;
-            }
-            .pay-button {
-                background-color: #00a1e0;
-                color: white;
-            }
-            .cancel-button {
-                background-color: #f1f1f1;
-                color: #333;
-            }
-            .loading {
-                display: none;
-                text-align: center;
-                padding: 20px;
-            }
-            .spinner {
-                border: 4px solid #f3f3f3;
-                border-top: 4px solid #0066cc;
-                border-radius: 50%;
-                width: 30px;
-                height: 30px;
-                animation: spin 1s linear infinite;
-                margin: 0 auto 15px;
-            }
-            @keyframes spin {
-                0% { transform: rotate(0deg); }
-                100% { transform: rotate(360deg); }
-            }
+            body {{ font-family: Arial, sans-serif; margin: 0; padding: 20px; background-color: #f5f5f5; }}
+            .container {{ max-width: 500px; margin: 0 auto; background-color: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }}
+            .header {{ text-align: center; margin-bottom: 20px; }}
+            .header img {{ width: 100px; height: auto; }}
+            .payment-details {{ margin-bottom: 20px; }}
+            .payment-details div {{ margin-bottom: 10px; }}
+            .label {{ font-weight: bold; }}
+            .amount {{ font-size: 24px; font-weight: bold; text-align: center; margin: 30px 0; }}
+            .actions {{ display: flex; flex-direction: column; gap: 10px; }}
+            .btn {{ padding: 12px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; }}
+            .btn-primary {{ background-color: #0074D9; color: white; }}
+            .btn-secondary {{ background-color: #cccccc; color: #333; }}
+            .status {{ text-align: center; margin: 20px 0; padding: 10px; border-radius: 5px; }}
+            .status.success {{ background-color: #2ECC40; color: white; }}
+            .status.failed {{ background-color: #FF4136; color: white; }}
         </style>
     </head>
     <body>
         <div class="container">
             <div class="header">
-                <h2>GCash Payment</h2>
-                <p>Complete your payment securely</p>
+                <h1>Mock GCash Payment</h1>
             </div>
+            
+            {'<div class="status success">Payment successful!</div>' if status == 'success' else ''}
+            {'<div class="status failed">Payment cancelled</div>' if status == 'cancelled' else ''}
             
             <div class="payment-details">
-                <div>
-                    <span class="label">Merchant:</span>
-                    <span class="value">{{ payment.merchantId }}</span>
-                </div>
-                <div>
-                    <span class="label">Description:</span>
-                    <span class="value">{{ payment.description }}</span>
-                </div>
-                <div>
-                    <span class="label">Reference:</span>
-                    <span class="value">{{ payment.referenceId }}</span>
-                </div>
-                <div>
-                    <span class="label">Amount:</span>
-                    <span class="value amount">₱{{ "%.2f"|format(payment.amount) }}</span>
-                </div>
+                <div><span class="label">Reference ID:</span> {payment['reference_id']}</div>
+                <div><span class="label">Description:</span> {payment['description']}</div>
+                <div class="amount">₱ {payment['amount']:.2f}</div>
             </div>
             
-            <div id="payment-form">
-                <div class="buttons">
-                    <button class="pay-button" onclick="processPayment('PAID')">Pay Now</button>
-                    <button class="cancel-button" onclick="processPayment('FAILED')">Cancel Payment</button>
+            {'' if status else f'''
+            <form method="post">
+                <div class="actions">
+                    <button type="submit" name="action" value="pay" class="btn btn-primary">Pay Now</button>
+                    <button type="submit" name="action" value="cancel" class="btn btn-secondary">Cancel</button>
                 </div>
-            </div>
+            </form>
+            '''}
             
-            <div id="loading" class="loading">
-                <div class="spinner"></div>
-                <p id="loading-message">Processing your payment...</p>
+            <div style="text-align: center; margin-top: 20px; font-size: 12px; color: #666;">
+                This is a mock GCash payment page for testing purposes only.
             </div>
         </div>
-        
-        <script>
-            function processPayment(status) {
-                // Show loading
-                document.getElementById('payment-form').style.display = 'none';
-                document.getElementById('loading').style.display = 'block';
-                
-                // Simulate payment processing
-                setTimeout(() => {
-                    // Make API call to update payment status
-                    fetch('/update-payment-status/{{ payment_id }}', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({ status: status })
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            // Update loading message
-                            document.getElementById('loading-message').textContent = 
-                                status === 'PAID' ? 'Payment successful! Redirecting...' : 'Payment cancelled. Redirecting...';
-                            
-                            // Send webhook
-                            return fetch('/send-webhook/{{ payment_id }}', {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/json'
-                                },
-                                body: JSON.stringify({ status: status })
-                            });
-                        } else {
-                            throw new Error(data.error || 'Failed to update payment');
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        // Redirect after a delay
-                        setTimeout(() => {
-                            window.location.href = data.redirectUrl || '/';
-                        }, 2000);
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        document.getElementById('loading-message').textContent = 'An error occurred. Please try again.';
-                        setTimeout(() => {
-                            document.getElementById('payment-form').style.display = 'block';
-                            document.getElementById('loading').style.display = 'none';
-                        }, 2000);
-                    });
-                }, 1500);
-            }
-        </script>
     </body>
     </html>
-    """, payment=payment, payment_id=payment_id)
+    """
+    
+    return html
 
-@mock_gcash_app.route('/update-payment-status/<payment_id>', methods=['POST'])
+@app.route('/api/payments/<payment_id>/status', methods=['POST'])
 def update_payment_status(payment_id):
     """Update payment status (used by checkout page)"""
-    # Check if payment exists
     if payment_id not in payments:
-        return jsonify({'success': False, 'error': 'Payment not found'}), 404
+        return jsonify({
+            'success': False,
+            'error': 'Payment not found'
+        }), 404
     
     data = request.json
-    status = data.get('status')
+    if not data or 'status' not in data:
+        return jsonify({
+            'success': False,
+            'error': 'Status not provided'
+        }), 400
     
-    if status not in ['PAID', 'FAILED', 'PENDING']:
-        return jsonify({'success': False, 'error': 'Invalid status'}), 400
+    status = data['status']
+    if status not in ['PENDING', 'PAID', 'FAILED']:
+        return jsonify({
+            'success': False,
+            'error': 'Invalid status'
+        }), 400
     
     # Update payment status
     payments[payment_id]['status'] = status
+    payments[payment_id]['updated_at'] = int(time.time())
     
-    # Add additional fields based on status
-    if status == 'PAID':
-        payments[payment_id]['paidAt'] = int(time.time())
-    
-    return jsonify({'success': True})
-
-@mock_gcash_app.route('/send-webhook/<payment_id>', methods=['POST'])
-def send_webhook(payment_id):
-    """Send webhook notification to callback URL (simulated)"""
-    # Check if payment exists
-    if payment_id not in payments:
-        return jsonify({'success': False, 'error': 'Payment not found'}), 404
-    
-    data = request.json
-    status = data.get('status')
-    payment = payments[payment_id]
-    
-    # In a real implementation, this would make an HTTP request to a webhook URL
-    # For this mock, we'll just log the webhook and include a redirect URL
-    
-    logger.info(f"Webhook notification for payment {payment_id}: {status}")
-    
-    # Generate callback URL for the main application
-    callback_url = 'http://localhost:5000'
-    
-    # Build different redirect URLs based on status
-    if status == 'PAID':
-        redirect_url = f"{callback_url}/success/{payment_id}"
-        event_type = "payment.successful"
-    else:
-        redirect_url = f"{callback_url}/failure/{payment_id}"
-        event_type = "payment.failed"
+    # Send webhook if callback URL is provided
+    if payments[payment_id]['callback_url']:
+        send_webhook(payment_id)
     
     return jsonify({
         'success': True,
-        'redirectUrl': redirect_url,
-        'eventType': event_type
+        'payment_id': payment_id,
+        'status': status
     })
 
-@mock_gcash_app.route('/')
+def send_webhook(payment_id):
+    """Send webhook notification to callback URL (simulated)"""
+    payment = payments[payment_id]
+    callback_url = payment['callback_url']
+    
+    # Create webhook payload
+    payload = {
+        'event_type': 'payment.successful' if payment['status'] == 'PAID' else 'payment.failed',
+        'payment_id': payment_id,
+        'reference_id': payment['reference_id'],
+        'status': 'completed' if payment['status'] == 'PAID' else 'failed',
+        'amount': payment['amount'],
+        'created_at': payment['created_at'],
+        'updated_at': payment['updated_at']
+    }
+    
+    # Generate signature
+    secret = "mock_webhook_secret"
+    payload_str = json.dumps(payload)
+    signature = hmac.new(
+        secret.encode(),
+        payload_str.encode(),
+        hashlib.sha256
+    ).hexdigest()
+    
+    # Send webhook (simulated)
+    try:
+        response = requests.post(
+            callback_url,
+            data=payload_str,
+            headers={
+                'Content-Type': 'application/json',
+                'X-SIGNATURE': signature
+            }
+        )
+        print(f"Webhook sent to {callback_url} - Status: {response.status_code}")
+    except Exception as e:
+        print(f"Failed to send webhook: {e}")
+
+@app.route('/')
 def index():
     """Mock index page"""
     return """
+    <!DOCTYPE html>
     <html>
-        <head><title>Mock GCash Payment Gateway</title></head>
-        <body>
+    <head>
+        <title>Mock GCash Payment Gateway</title>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+            body { font-family: Arial, sans-serif; margin: 0; padding: 20px; }
+            .container { max-width: 800px; margin: 0 auto; }
+            h1 { color: #0074D9; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+            th { background-color: #f2f2f2; }
+            tr:nth-child(even) { background-color: #f9f9f9; }
+        </style>
+    </head>
+    <body>
+        <div class="container">
             <h1>Mock GCash Payment Gateway</h1>
-            <p>This is a mock GCash Payment API for testing purposes.</p>
-            <h2>Recent Payments</h2>
-            <pre id="payments"></pre>
+            <p>This is a mock GCash payment gateway for testing purposes.</p>
             
-            <script>
-                // Display payments
-                const paymentsDiv = document.getElementById('payments');
-                const payments = %s;
-                paymentsDiv.textContent = JSON.stringify(payments, null, 2);
-            </script>
-        </body>
+            <h2>API Endpoints</h2>
+            <ul>
+                <li><code>POST /api/payments</code> - Create a new payment</li>
+                <li><code>GET /api/payments/:payment_id</code> - Check payment status</li>
+                <li><code>POST /api/payments/:payment_id/status</code> - Update payment status</li>
+            </ul>
+            
+            <h2>Current Payments</h2>
+            <table>
+                <tr>
+                    <th>ID</th>
+                    <th>Reference ID</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Created At</th>
+                </tr>
+                """ + "".join([f"""
+                <tr>
+                    <td>{payment_id}</td>
+                    <td>{payment['reference_id']}</td>
+                    <td>₱ {payment['amount']:.2f}</td>
+                    <td>{payment['status']}</td>
+                    <td>{datetime.fromtimestamp(payment['created_at']).strftime('%Y-%m-%d %H:%M:%S')}</td>
+                </tr>
+                """ for payment_id, payment in payments.items()]) + """
+            </table>
+        </div>
+    </body>
     </html>
-    """ % json.dumps(payments)
+    """
 
 if __name__ == '__main__':
-    mock_gcash_app.run(host='0.0.0.0', port=8000, debug=True)
+    app.run(host='0.0.0.0', port=8000, debug=True)
