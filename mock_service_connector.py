@@ -83,10 +83,15 @@ class MockGCashPayment:
     """Mock implementation of GCashPayment class for testing"""
     def __init__(self):
         self.base_url = "http://localhost:8000"
+        self.api_key = "mock_api_key"
+        self.secret_key = "mock_secret_key"
+        self.webhook_secret = "mock_webhook_secret"
+        self.merchant_id = "MOCK_MERCHANT"
+        self._mock_payments = {}
     
     def _generate_signature(self, data):
         """Generate mock signature"""
-        return "mock-signature"
+        return "mock-signature-" + str(hash(str(data)) % 10000)
     
     def _verify_webhook_signature(self, payload, signature):
         """Verify mock signature"""
@@ -113,13 +118,19 @@ class MockGCashPayment:
         """Check mock payment status"""
         logger.info(f"Checking mock payment status for: {payment_id}")
         
-        # For mock environment, always return success after 5 seconds
+        # For mock environment, always return success for testing
         import time
-        current_time = int(time.time())
-        payment_time = int(payment_id.split('-')[-1], 16)  # Extract time from payment ID
+        import random
         
-        # If payment was created more than 5 seconds ago, return PAID
-        if current_time - payment_time > 5:
+        # Simulate a payment that completes after a few seconds
+        if not hasattr(self, '_payment_times'):
+            self._payment_times = {}
+            
+        if payment_id not in self._payment_times:
+            self._payment_times[payment_id] = time.time()
+            
+        # If payment was created more than 3 seconds ago, return PAID
+        if time.time() - self._payment_times[payment_id] > 3:
             return {
                 'success': True,
                 'status': 'PAID',
