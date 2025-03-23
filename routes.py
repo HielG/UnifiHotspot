@@ -379,6 +379,39 @@ def success(transaction_id):
     if transaction.mac_address != session.get('client_mac'):
         return abort(403)
     
+    # Check if this is a mock payment that just completed
+    mock_param = request.args.get('mock')
+    payment_id = request.args.get('payment_id')
+    
+    if mock_param == 'true' and payment_id and transaction.status != 'completed':
+        # Mark transaction as completed for mock testing
+        transaction.status = 'completed'
+        transaction.updated_at = datetime.utcnow()
+        
+        # Get airtime option
+        option = AirtimeOption.query.get(transaction.airtime_option_id)
+        
+        # Create a mock voucher for testing
+        import uuid
+        mock_voucher_code = f"MOCK-{uuid.uuid4().hex[:8].upper()}"
+        mock_voucher_id = f"mock-{uuid.uuid4().hex[:8]}"
+        
+        # Store voucher in database
+        expires_at = datetime.utcnow() + timedelta(minutes=option.duration)
+        voucher = Voucher(
+            transaction_id=transaction.id,
+            code=mock_voucher_code,
+            unifi_id=mock_voucher_id,
+            duration=option.duration,
+            status='used',
+            used_by_mac=transaction.mac_address,
+            used_at=datetime.utcnow(),
+            expires_at=expires_at
+        )
+        db.session.add(voucher)
+        db.session.commit()
+        logger.info(f"Created mock voucher for testing: {mock_voucher_code}")
+    
     # Get voucher
     voucher = Voucher.query.filter_by(transaction_id=transaction.id).first()
     if not voucher:
