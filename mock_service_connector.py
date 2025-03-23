@@ -40,24 +40,56 @@ class MockUnifiController:
     def __init__(self):
         self.base_url = "http://localhost:8443"
         self.logged_in = True
+        self.username = "mock_admin"
+        self.password = "mock_password"
+        self.site = "default"
+        self.verify_ssl = False
+        self.cookies = None
+        self.session = None
     
     def login(self):
         """Mock login method"""
         logger.info("Mock Unifi Controller login (simulated)")
+        self.logged_in = True
         return True
     
     def create_voucher(self, duration_minutes, note="Created via WiFi Hotspot Portal"):
-        """Create a mock voucher"""
+        """Create a mock voucher that's compatible with the real implementation"""
         logger.info(f"Creating mock voucher with duration: {duration_minutes} minutes")
         
         # Generate a mock voucher code
         import uuid
+        import time
+        from datetime import datetime, timedelta
+        
+        voucher_code = f"MOCK-{uuid.uuid4().hex[:6].upper()}"
+        create_time = int(time.time())
+        end_time = create_time + (duration_minutes * 60)
+        
+        # Create a format identical to what the real controller would return
+        return {
+            'id': str(uuid.uuid4()),
+            'code': voucher_code,
+            'duration': duration_minutes,
+            'quota': 1,
+            'create_time': create_time,
+            'expire_time': end_time
+        }
+    
+    def get_voucher_code(self, create_time):
+        """Get voucher code by creation timestamp - simulated for mock"""
+        import uuid
+        
+        # Just return a mock voucher with this creation time
         voucher_code = f"MOCK-{uuid.uuid4().hex[:6].upper()}"
         
         return {
             'id': str(uuid.uuid4()),
             'code': voucher_code,
-            'duration': duration_minutes,
+            'duration': 60,  # Default to 60 minutes
+            'quota': 1,
+            'create_time': create_time,
+            'expire_time': create_time + (60 * 60)
         }
     
     def authorize_client(self, mac, voucher_code):
