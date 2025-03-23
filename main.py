@@ -1,9 +1,12 @@
 import os
+import sys
 from app import app
 
-# Always load mock configuration for testing in the development environment
+# Set environment variable for mock testing mode
+os.environ['MOCK_TESTING'] = 'True'
 print("Running in mock testing mode with mock services")
-# Use mock configuration
+
+# Import mock configuration
 import mock_config
 
 # Override app configuration with mock settings
@@ -24,8 +27,9 @@ app.config['DEFAULT_CLIENT_MAC'] = mock_config.DEFAULT_CLIENT_MAC
 app.config['DEFAULT_CLIENT_IP'] = mock_config.DEFAULT_CLIENT_IP
 app.config['DEFAULT_AP_MAC'] = mock_config.DEFAULT_AP_MAC
 
-# Set environment variable for mock testing
-os.environ['MOCK_TESTING'] = 'True'
+# Import and use our mock service connector
+from mock_service_connector import use_mock_services
+use_mock_services()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)

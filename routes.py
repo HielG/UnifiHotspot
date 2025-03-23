@@ -29,7 +29,7 @@ def index():
     client_ip = request.remote_addr
     
     # Check if we're in mock testing mode
-    mock_testing = bool(app.config.get('DEFAULT_CLIENT_MAC'))
+    mock_testing = bool(os.environ.get('MOCK_TESTING') == 'True')
     
     if not mac:
         # Try to get MAC from session
@@ -53,7 +53,12 @@ def index():
     session['client_ip'] = client_ip
     session['ap_mac'] = ap
     
-    # Check if client already has an active session
+    # In mock testing mode, skip client info check and go straight to airtime selection
+    if mock_testing:
+        logger.info(f"Mock testing mode: Redirecting client {mac} to airtime selection")
+        return redirect(url_for('airtime_selection'))
+    
+    # For real environment, check if client already has an active session
     client_info = unifi.get_client_info(mac)
     if client_info and client_info.get('authorized', False):
         # Client is already authorized

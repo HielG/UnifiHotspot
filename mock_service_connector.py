@@ -165,13 +165,15 @@ class MockGCashPayment:
 def use_mock_services():
     """Replace real service implementations with mock ones for testing"""
     import sys
-    from unifi_controller import UnifiController
-    from payment_gateway import GCashPayment
     
-    # Replace UnifiController with MockUnifiController
-    sys.modules['unifi_controller'].UnifiController = MockUnifiController
+    # Replace the UnifiController class at runtime
+    import unifi_controller
+    original_unifi = unifi_controller.UnifiController
+    unifi_controller.UnifiController = MockUnifiController
     
-    # Replace GCashPayment with MockGCashPayment
-    sys.modules['payment_gateway'].GCashPayment = MockGCashPayment
+    # Replace the GCashPayment class at runtime
+    import payment_gateway
+    original_gcash = payment_gateway.GCashPayment
+    payment_gateway.GCashPayment = MockGCashPayment
     
     logger.info("Using mock services for testing")
