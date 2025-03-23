@@ -454,3 +454,91 @@ def terms():
     return render_template('terms.html',
                          app_name=APP_NAME,
                          company_name=COMPANY_NAME)
+
+@app.route('/mock/checkout/<payment_id>')
+def mock_checkout(payment_id):
+    """Mock checkout page for testing - automatically proceeds to payment success"""
+    # Get reference ID from query parameters 
+    reference_id = request.args.get('reference_id')
+    amount = request.args.get('amount', 0)
+    
+    # Find the transaction 
+    transaction = None
+    try:
+        # First try to look up by ID if reference_id is numeric
+        if reference_id and reference_id.isdigit():
+            transaction = Transaction.query.get(int(reference_id))
+        
+        # If not found, try to look up by reference_id
+        if not transaction:
+            transaction = Transaction.query.filter_by(reference_id=reference_id).first()
+            
+    except Exception as e:
+        logger.error(f"Error looking up transaction: {str(e)}")
+    
+    if not transaction:
+        return render_template('error.html', 
+                             message="Transaction not found",
+                             app_name=APP_NAME,
+                             company_name=COMPANY_NAME)
+    
+    # Create HTML for mock checkout page with auto-redirect
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Mock GCash Payment</title>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="stylesheet" href="https://cdn.replit.com/agent/bootstrap-agent-dark-theme.min.css">
+        <style>
+            .container {{ max-width: 500px; margin: 40px auto; }}
+            .payment-details {{ margin-bottom: 20px; }}
+            .amount {{ font-size: 24px; font-weight: bold; text-align: center; margin: 30px 0; }}
+            .status {{ text-align: center; margin: 20px 0; padding: 15px; border-radius: 5px; }}
+            .status.processing {{ background-color: #2979ff; color: white; }}
+            .header {{ text-align: center; margin-bottom: 30px; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h2>Mock GCash Payment</h2>
+            </div>
+            
+            <div class="status processing">
+                <h4>Processing Payment...</h4>
+                <p>Please wait while we complete your transaction.</p>
+            </div>
+            
+            <div class="payment-details">
+                <div class="amount">₱ {amount}</div>
+                <div class="card p-3">
+                    <p class="mb-1"><strong>Transaction ID:</strong> {transaction.id}</p>
+                    <p class="mb-1"><strong>Reference:</strong> {transaction.reference_id}</p>
+                    <p class="mb-0"><strong>Status:</strong> <span id="status-text">Processing</span></p>
+                </div>
+            </div>
+            
+            <div class="progress">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+            </div>
+            
+            <div class="text-center mt-4">
+                <p class="text-muted">This is a mock payment page for testing purposes.</p>
+            </div>
+        </div>
+        
+        <script>
+            // Automatically redirect to success page after 2 seconds
+            setTimeout(function() {{
+                document.getElementById('status-text').textContent = 'Completed';
+                // Redirect to success page
+                window.location.href = "/success/{transaction.id}?mock=true&payment_id={payment_id}";
+            }}, 2000);
+        </script>
+    </body>
+    </html>
+    """
+    
+    return html

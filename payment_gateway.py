@@ -88,37 +88,10 @@ class GCashPayment:
             import uuid
             payment_id = f"mock-payment-{uuid.uuid4().hex[:8]}"
             
-            try:
-                # Import Flask's request object to get current host
-                from flask import request
-                
-                # Import request JSON data to get the transaction ID
-                transaction_id = None
-                if request.is_json and request.json:
-                    transaction_id = request.json.get('transaction_id')
-                
-                # Use transaction_id if available, otherwise use the reference ID
-                # Most times, the reference_id is the transaction ID when converted to int
-                try:
-                    # First try to convert reference_id to int if it's numeric
-                    if reference_id and reference_id.isdigit():
-                        success_id = int(reference_id)
-                    elif transaction_id:
-                        success_id = transaction_id
-                    else:
-                        success_id = reference_id
-                except (ValueError, TypeError):
-                    success_id = reference_id
-                
-                # Create a URL that points to our success page directly for testing
-                host_url = request.host_url.rstrip('/')
-                checkout_url = f"{host_url}/success/{success_id}?mock=true&payment_id={payment_id}"
-                
-                logger.info(f"Created mock checkout URL: {checkout_url}")
-            except Exception as e:
-                logger.error(f"Error creating mock checkout URL: {str(e)}")
-                # Fallback direct path
-                checkout_url = f"/success/{reference_id}?mock=true&payment_id={payment_id}"
+            # In mock mode, create a direct URL to a simulated checkout page that will auto-complete
+            # This mock URL will immediately redirect back with payment success
+            checkout_url = f"/mock/checkout/{payment_id}?reference_id={reference_id}&amount={amount}"
+            logger.info(f"Created simplified mock checkout URL: {checkout_url}")
             
             # Store the payment creation time for status checking
             self._payment_times[payment_id] = time.time()
