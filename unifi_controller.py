@@ -20,7 +20,8 @@ if not UNIFI_VERIFY_SSL:
 
 class UnifiController:
     def __init__(self):
-        self.base_url = UNIFI_CONTROLLER_URL
+        # Ensure base_url is never None to prevent URL errors
+        self.base_url = UNIFI_CONTROLLER_URL or "http://localhost:8443"
         self.username = UNIFI_USERNAME
         self.password = UNIFI_PASSWORD
         self.site = UNIFI_SITE

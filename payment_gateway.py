@@ -86,11 +86,10 @@ class GCashPayment:
             logger.info(f"Mock mode: Creating payment for amount {amount}, ref: {reference_id}")
             # Generate a mock payment ID and checkout URL
             import uuid
-            from flask import url_for
             payment_id = f"mock-payment-{uuid.uuid4().hex[:8]}"
             
             # Create a URL that points to our success page directly for mock testing
-            checkout_url = f"/success/{reference_id}?mock=true"
+            checkout_url = f"/success/{reference_id}?mock=true&payment_id={payment_id}"
             
             # Store the payment creation time for status checking
             self._payment_times[payment_id] = time.time()
